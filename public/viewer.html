@@ -109,8 +109,13 @@
     font-variant-numeric: tabular-nums;
   }
   .ink { pointer-events: none; }
-  #pages.draw .ink { pointer-events: auto; touch-action: none; cursor: crosshair; }
-  #pages.erase .ink { pointer-events: auto; touch-action: none; cursor: cell; }
+  .links { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+  .links a { position: absolute; pointer-events: auto; border-radius: 3px; }
+  .links a:hover { background: rgba(99, 102, 241, 0.2); outline: 1px solid rgba(99, 102, 241, 0.5); }
+  #pages.draw .links, #pages.erase .links { pointer-events: none; }
+  #pages.draw .links a, #pages.erase .links a { pointer-events: none; }
+  #pages.draw .ink { pointer-events: auto; touch-action: none; cursor: crosshair; z-index: 4; }
+  #pages.erase .ink { pointer-events: auto; touch-action: none; cursor: cell; z-index: 4; }
 
   /* Bottom question bar */
   #qbar {
@@ -289,10 +294,11 @@ async function main() {
     el.className = "page"; el.dataset.page = i;
     el.innerHTML = `<span class="num-tag">${i}</span>`;
     const pdf = document.createElement("canvas"), ink = document.createElement("canvas");
-    pdf.className = "pdf"; ink.className = "ink";
-    el.append(pdf, ink);
+    const links = document.createElement("div");
+    pdf.className = "pdf"; ink.className = "ink"; links.className = "links";
+    el.append(pdf, links, ink);
     pagesEl.append(el);
-    pageEls[i - 1] = { el, pdf, ink, task: null, rendered: false };
+    pageEls[i - 1] = { el, pdf, ink, links, task: null, rendered: false };
     bindInk(i, ink);
   }
   layout();
@@ -351,12 +357,28 @@ async function renderPage(i) {
   p.task = page.render({ canvasContext: p.pdf.getContext("2d"), viewport: vp });
   try { await p.task.promise; } catch (_) {}
   p.task = null;
+  if (!p.rendered) return;
+  p.links.innerHTML = "";
+  const anns = await page.getAnnotations();
+  if (!p.rendered) return;
+  for (const a of anns) {
+    if (a.subtype !== "Link" || !a.url || !a.rect) continue;
+    const [x0, y0, x1, y1] = a.rect;
+    const el = document.createElement("a");
+    el.href = a.url; el.target = "_blank"; el.rel = "noopener"; el.title = a.url;
+    el.style.left = ((x0 / v1.width) * 100).toFixed(3) + "%";
+    el.style.width = (((x1 - x0) / v1.width) * 100).toFixed(3) + "%";
+    el.style.top = (((v1.height - y1) / v1.height) * 100).toFixed(3) + "%";
+    el.style.height = (((y1 - y0) / v1.height) * 100).toFixed(3) + "%";
+    p.links.appendChild(el);
+  }
 }
 function unrender(i) {
   const p = pageEls[i - 1];
   if (!p.rendered) return;
   p.task?.cancel(); p.task = null;
   p.pdf.width = p.pdf.height = 0; p.ink.width = p.ink.height = 0;
+  p.links.innerHTML = "";
   p.rendered = false;
 }
 

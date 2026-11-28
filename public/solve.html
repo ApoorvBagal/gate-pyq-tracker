@@ -144,10 +144,25 @@
     gap: 6px;
     position: relative;
   }
-  .q-body canvas {
+  .q-slice {
+    position: relative;
+    max-width: 100%;
+    line-height: 0;
+  }
+  .q-slice canvas {
     max-width: 100%;
     height: auto;
     display: block;
+  }
+  .pdf-link-box {
+    position: absolute;
+    display: block;
+    border-radius: 3px;
+    transition: background .12s;
+  }
+  .pdf-link-box:hover {
+    background: rgba(99, 102, 241, 0.22);
+    outline: 1px solid rgba(99, 102, 241, 0.55);
   }
   .q-loading {
     padding: 48px 16px;
@@ -460,7 +475,36 @@ async function renderQuestionCrops(volKey, crops) {
       out.height = sh;
       out.style.width = Math.round(vp.width / DPR) + "px";
       out.getContext("2d").drawImage(full, 0, sy, vp.width, sh, 0, 0, vp.width, sh);
-      canvases.push(out);
+
+      const wrap = document.createElement("div");
+      wrap.className = "q-slice";
+      wrap.appendChild(out);
+
+      // Overlay clickable external PDF links (question title, QR code, tags)
+      const anns = await page.getAnnotations();
+      if (token !== renderToken) return;
+      const shFrac = (ey - sy) / vp.height;
+      const syFrac = sy / vp.height;
+      for (const a of anns) {
+        if (a.subtype !== "Link" || !a.url || !a.rect) continue;
+        const [x0, y0p, x1, y1p] = a.rect;
+        const topF = (vp1.height - y1p) / vp1.height;
+        const botF = (vp1.height - y0p) / vp1.height;
+        if (botF <= syFrac || topF >= syFrac + shFrac) continue;
+        const el = document.createElement("a");
+        el.className = "pdf-link-box";
+        el.href = a.url;
+        el.target = "_blank";
+        el.rel = "noopener";
+        el.title = a.url;
+        el.style.left = ((x0 / vp1.width) * 100).toFixed(3) + "%";
+        el.style.width = (((x1 - x0) / vp1.width) * 100).toFixed(3) + "%";
+        el.style.top = (((Math.max(topF, syFrac) - syFrac) / shFrac) * 100).toFixed(3) + "%";
+        el.style.height = (((Math.min(botF, syFrac + shFrac) - Math.max(topF, syFrac)) / shFrac) * 100).toFixed(3) + "%";
+        wrap.appendChild(el);
+      }
+
+      canvases.push(wrap);
     }
 
     body.innerHTML = "";
